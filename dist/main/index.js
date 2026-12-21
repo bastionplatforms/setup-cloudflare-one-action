@@ -33757,8 +33757,8 @@ async function waitForRegistration(warp, inputs, clock) {
 /**
  * Resolves a name or ID against the client's own list and switches to it,
  * retrying until `warp-cli vnet` reports it as selected, since the daemon
- * refuses commands while busy. A name the list lacks fails immediately, with
- * the networks that do exist.
+ * refuses commands while busy. A name the list lacks fails immediately. The
+ * networks that do exist go to the debug log only, since job logs may be public.
  */
 async function selectVirtualNetwork(warp, requested, inputs, clock) {
     let switched = false;
@@ -33770,10 +33770,11 @@ async function selectVirtualNetwork(warp, requested, inputs, clock) {
         }
         const network = findVirtualNetwork(networks, requested);
         if (network === undefined) {
+            debug(`Available virtual networks: ${networks
+                .map((entry) => `${entry.name} (${entry.id})`)
+                .join(', ')}.`);
             return {
-                missing: `No virtual network matches "${requested}". Available networks: ${networks
-                    .map((entry) => `${entry.name} (${entry.id})`)
-                    .join(', ')}.`,
+                missing: `No virtual network matches "${requested}". Re-run with debug logging enabled to list the available networks.`,
             };
         }
         if (selectedId?.toLowerCase() === network.id.toLowerCase()) {

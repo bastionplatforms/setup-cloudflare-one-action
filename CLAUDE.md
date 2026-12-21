@@ -83,7 +83,8 @@ continuation lines; `parseSettings` reads it. The action reports
 `WARP tunnel protocol` and `Post-quantum support for MASQUE` as outputs.
 
 **Virtual networks resolve at run time,** against `warp-cli vnet`, so an
-unknown name fails with the networks the device can see.
+unknown name fails at once. The networks the device can see go only to the
+debug log, because job logs may be public.
 
 **Cleanup never fails the job.** `src/cleanup.ts` downgrades every failure to
 `core.warning`. It disconnects, removes `mdm.xml` so the daemon cannot

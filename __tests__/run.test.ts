@@ -235,7 +235,12 @@ describe('run', () => {
     expect(fake.commandLines().some((line) => /vnet \S/.test(line))).toBe(false);
   });
 
-  it('fails at once, listing the networks that do exist, when the requested one does not', async () => {
+  it('fails at once when the requested network does not exist, listing the others only in the debug log', async () => {
+    const written: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      written.push(String(chunk));
+      return true;
+    });
     const fake = createFakeRunner(HAPPY_PATH);
 
     await expect(
@@ -246,8 +251,14 @@ describe('run', () => {
         install: () => Promise.resolve(),
         clock: fakeClock(),
       }),
-    ).rejects.toThrow(
-      /No virtual network matches "staging"\. Available networks: staging-vpc \(abcdef12-3456-4789-abcd-ef1234567890\), default \(00000000-0000-4000-a000-000000000000\)\./,
+    ).rejects.toThrow(/^No virtual network matches "staging"\. Re-run with debug logging enabled/);
+
+    const debug = written.filter((line) => line.startsWith('::debug::'));
+    expect(debug.join('')).toContain(
+      'Available virtual networks: staging-vpc (abcdef12-3456-4789-abcd-ef1234567890), default (00000000-0000-4000-a000-000000000000).',
+    );
+    expect(written.filter((line) => !line.startsWith('::debug::')).join('')).not.toContain(
+      'abcdef12-3456-4789-abcd-ef1234567890',
     );
 
     expect(
