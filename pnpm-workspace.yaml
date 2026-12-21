@@ -1,0 +1,4 @@
+# esbuild ships a platform-specific binary that its install script unpacks.
+# vitest and tsx both need it, so the build has to be allowed explicitly.
+allowBuilds:
+  esbuild: true

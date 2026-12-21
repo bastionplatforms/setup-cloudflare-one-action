@@ -1,0 +1,82 @@
+name: Release
+
+# release-please keeps a release pull request open from the Conventional
+# Commits on main. Merging it tags vX.Y.Z and publishes the GitHub release;
+# this workflow then moves the floating major tag (for example v1), which is
+# what `uses: ...@v1` resolves to. Run it by hand with a tag to move the
+# major tag again if a release run failed after publishing.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to point its major tag at, for example v1.2.3
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+  # Keep every pending run, so a manual run cannot cancel a pending release.
+  queue: max
+
+jobs:
+  release-please:
+    name: Release pull request
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      release-created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  major-tag:
+    name: Update the major version tag
+    needs: release-please
+    if: >-
+      ${{ !cancelled() && (github.event_name == 'workflow_dispatch'
+      || needs.release-please.outputs.release-created == 'true') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Move the major tag
+        env:
+          RELEASE_TAG: ${{ inputs.tag || needs.release-please.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "${RELEASE_TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::notice::${RELEASE_TAG} is not a stable vX.Y.Z tag, leaving the major tag alone."
+            exit 0
+          fi
+
+          MAJOR="${RELEASE_TAG%%.*}"
+
+          # Never move the major tag backwards, for example to a patch release
+          # cut from an older minor.
+          LATEST="$(git tag --list "${MAJOR}.*" | grep -E "^${MAJOR}\.[0-9]+\.[0-9]+$" | sort -V | tail -n 1)"
+          if [[ "${LATEST}" != "${RELEASE_TAG}" ]]; then
+            echo "::notice::${LATEST} is newer than ${RELEASE_TAG}, leaving ${MAJOR} alone."
+            exit 0
+          fi
+
+          git config user.name  'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag --force --annotate "${MAJOR}" --message "Track ${RELEASE_TAG}" "${RELEASE_TAG}^{commit}"
+          git push --force origin "refs/tags/${MAJOR}"

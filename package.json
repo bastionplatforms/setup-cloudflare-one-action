@@ -1,0 +1,68 @@
+{
+  "name": "setup-cloudflare-one-action",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "GitHub Action that installs, configures and connects the Cloudflare One client (formerly WARP) on Linux runners.",
+  "keywords": [
+    "actions",
+    "cloudflare",
+    "cloudflare-one",
+    "warp",
+    "zero-trust",
+    "vpn"
+  ],
+  "homepage": "https://github.com/bastionplatforms/setup-cloudflare-one-action#readme",
+  "bugs": "https://github.com/bastionplatforms/setup-cloudflare-one-action/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bastionplatforms/setup-cloudflare-one-action.git"
+  },
+  "license": "MIT",
+  "author": "Bastion",
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@11.24.0",
+  "scripts": {
+    "build": "rollup --config rollup.config.mjs",
+    "docs:generate": "tsx scripts/generate-docs.ts",
+    "docs:check": "tsx scripts/generate-docs.ts --check",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "all": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run docs:check && pnpm run build"
+  },
+  "dependencies": {
+    "@actions/core": "^3.0.1",
+    "@actions/tool-cache": "^4.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@rollup/plugin-commonjs": "^29.0.3",
+    "@rollup/plugin-json": "^6.1.0",
+    "@rollup/plugin-node-resolve": "^16.0.3",
+    "@rollup/plugin-typescript": "^12.3.0",
+    "@types/node": "^24.13.4",
+    "@types/plist": "^3.0.5",
+    "@vitest/coverage-v8": "^5.0.0",
+    "eslint": "^10.10.0",
+    "eslint-config-prettier": "^10.1.8",
+    "globals": "^17.12.0",
+    "js-yaml": "^5.4.1",
+    "plist": "^5.0.0",
+    "prettier": "^3.9.6",
+    "rollup": "^4.63.1",
+    "rollup-plugin-license": "^3.7.2",
+    "tslib": "^2.8.1",
+    "tsx": "^4.23.13",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.70.0",
+    "vitest": "^5.0.0"
+  }
+}
