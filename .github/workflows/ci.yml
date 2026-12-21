@@ -111,3 +111,19 @@ jobs:
           sudo test -f "$MDM_CONFIG"
           [ "$(sudo stat -c '%a %U %G' "$MDM_CONFIG")" = "600 root root" ]
           sudo grep -q '<key>organization</key>' "$MDM_CONFIG"
+
+  # The one check branch protection requires, so renaming or adding matrix
+  # entries never strands a required check.
+  ci-passed:
+    name: CI passed
+    needs: [check, smoke]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            [ "$result" = success ] || { echo "::error::A required job ended with: $result"; exit 1; }
+          done
