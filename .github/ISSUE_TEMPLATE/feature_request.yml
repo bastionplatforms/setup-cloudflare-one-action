@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest a capability the action does not have.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+      description: The workflow you are trying to write, and what stops you.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like the action to do
+    validations:
+      required: true
+
+  - type: textarea
+    id: workaround
+    attributes:
+      label: Current workaround
+      description: >-
+        For an MDM parameter without an input, say whether
+        `additional-mdm-config` works.
+    validations:
+      required: false

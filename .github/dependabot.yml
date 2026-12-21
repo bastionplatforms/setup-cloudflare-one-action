@@ -1,0 +1,33 @@
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    commit-message:
+      prefix: build
+      prefix-development: build
+      include: scope
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      # Only these change dist/, so only this group's PR needs `pnpm build`
+      # pushed to it before CI passes. Dependabot uses the first matching group.
+      bundle:
+        patterns: ['@actions/*', 'rollup', '@rollup/*', 'rollup-plugin-*', 'typescript', 'tslib']
+      # Lint, test and docs tooling never reaches dist/, so these merge as is.
+      tooling:
+        dependency-type: development
+
+  # Updates SHA-pinned third-party actions and their version comments too.
+  - package-ecosystem: github-actions
+    directory: /
+    commit-message:
+      prefix: ci
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      github-actions:
+        patterns: ['*']

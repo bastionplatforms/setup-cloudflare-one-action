@@ -1,0 +1,59 @@
+name: Bug report
+description: Something the action does is wrong or broken.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Re-run the failing job with debug logging enabled first, and include
+        that log. It shows the generated configuration, with secrets redacted.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you expected, and what you got instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Workflow step
+      description: The step that uses this action, with secrets removed.
+      render: yaml
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log output
+      description: Relevant log lines, ideally with debug logging enabled.
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: runner
+    attributes:
+      label: Runner
+      placeholder: ubuntu-24.04, ubuntu-24.04-arm, self-hosted Debian 12, ...
+    validations:
+      required: true
+
+  - type: input
+    id: action-version
+    attributes:
+      label: Action version
+      placeholder: v1.2.0
+    validations:
+      required: true
+
+  - type: input
+    id: client-version
+    attributes:
+      label: Cloudflare One client version
+      description: The `version` output, or whatever `warp-cli --version` reports.
+    validations:
+      required: false

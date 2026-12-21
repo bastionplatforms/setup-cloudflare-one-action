@@ -1,0 +1,64 @@
+name: Integration
+
+# Connects to a real Cloudflare Zero Trust organization, so it needs secrets
+# that forks cannot see. Runs on pull requests from this repository that touch
+# the action, weekly to catch upstream client changes, and on demand.
+on:
+  pull_request:
+    paths:
+      - action.yml
+      - dist/**
+      - .github/workflows/integration.yml
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  connect:
+    name: Connect on ${{ matrix.runner }}
+    # Forks get no secrets, so their pull requests skip this job.
+    if: >-
+      github.repository == 'bastionplatforms/setup-cloudflare-one-action' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ matrix.runner }}
+    environment: integration
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up the Cloudflare One client
+        id: setup
+        uses: ./
+        with:
+          organization: ${{ vars.CLOUDFLARE_ONE_ORGANIZATION }}
+          auth-client-id: ${{ secrets.CLOUDFLARE_ONE_CLIENT_ID }}
+          auth-client-secret: ${{ secrets.CLOUDFLARE_ONE_CLIENT_SECRET }}
+          virtual-network: ${{ vars.CLOUDFLARE_ONE_VIRTUAL_NETWORK }}
+
+      - name: The action reported a connected tunnel
+        env:
+          CONNECTED: ${{ steps.setup.outputs.connected }}
+          VERSION: ${{ steps.setup.outputs.version }}
+          PROTOCOL: ${{ steps.setup.outputs.tunnel-protocol }}
+          POST_QUANTUM: ${{ steps.setup.outputs.post-quantum }}
+        run: |
+          test "$CONNECTED" = true
+          test -n "$VERSION"
+          # Cloudflare's defaults; fails if the organization's profile changes them.
+          test "$PROTOCOL" = MASQUE
+          case "$POST_QUANTUM" in Enabled*) ;; *) echo "post-quantum: $POST_QUANTUM"; exit 1 ;; esac
+
+      - name: The client agrees
+        run: |
+          warp-cli --accept-tos status | grep -q '^Status update: Connected$'
