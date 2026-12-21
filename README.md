@@ -222,9 +222,8 @@ since the daemon refuses commands while it is busy.
 **Post step** (skip with `cleanup: false`)
 
 1. Disconnects.
-2. Deletes the device registration, repeating while the client still reports
-   one.
-3. Removes `mdm.xml`.
+2. Removes `mdm.xml`, so the daemon cannot register again.
+3. Deletes the device registration, repeating until the client reports none.
 
 The post step runs however far the main step got, and never fails the job: a
 problem is reported as a warning.
