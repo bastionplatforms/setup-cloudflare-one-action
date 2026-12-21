@@ -118,7 +118,7 @@ jobs:
     name: CI passed
     needs: [check, smoke]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Every job succeeded
         env:
