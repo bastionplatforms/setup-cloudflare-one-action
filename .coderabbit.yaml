@@ -1,0 +1,60 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v3.json
+version: 3
+language: en-US
+
+reviews:
+  behavior:
+    profile: assertive
+    # Generated or tool-owned files. dist/ must match a fresh build, which CI
+    # checks; CHANGELOG.md and the manifest belong to release-please.
+    path_filters:
+      - '!dist/**'
+      - '!pnpm-lock.yaml'
+      - '!CHANGELOG.md'
+      - '!.release-please-manifest.json'
+    code_guidelines:
+      enabled: true
+      filePatterns:
+        - CLAUDE.md
+        - CONTRIBUTING.md
+    # CodeRabbit is a required check, so an error should block the merge
+    # rather than pass silently.
+    status:
+      progress_updates: true
+      fail_on_error: true
+    # CodeRabbit approves once its blocking findings are resolved, and requests
+    # changes otherwise. Authors cannot approve their own PRs by command.
+    auto_approvals:
+      enabled: true
+      allow_author_approval: false
+    merge_risk_instructions: >-
+      High risk: src/run.ts and src/cleanup.ts orchestration order, anything
+      that writes mdm.xml or handles the service token, the post step, and
+      workflows under .github/workflows that hold secrets or write permissions
+      (integration.yml, release.yml). Medium risk: input schemas in src/inputs,
+      which also generate action.yml and the README. Low risk: docs, tests and
+      Dependabot updates of dev dependencies.
+    security_risk_instructions: >-
+      A public GitHub Action that runs on users' CI runners with sudo. The
+      Access service token secret arrives as an input and must never reach a
+      command line, a log or a world-readable file; mdm.xml is installed 0600
+      root:root and `warp-cli settings` runs silently. Job logs of public
+      repositories are public, so organization data such as virtual network
+      names and IDs belongs in the debug log only. Integration secrets live in
+      the `integration` environment and are not available to forks.
+
+  auto_review:
+    enabled: true
+    drafts: false
+    # Never pause: a paused review leaves the required check pending.
+    pause_after_reviewed_commits: 0
+
+  output:
+    review_details: true
+    # Keep the PR description as the author wrote it; the summary goes in
+    # CodeRabbit's walkthrough comment.
+    summary:
+      placement: walkthrough
+    chat:
+      # Outside contributors can still read reviews, but cannot drive the bot.
+      allow_non_org_members: false
