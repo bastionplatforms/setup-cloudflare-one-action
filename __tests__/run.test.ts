@@ -2,14 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CommandRunner } from '../src/lib/exec.js';
 import { MDM_CONFIG_PATH } from '../src/client/mdm-config.js';
-import type { ActionInputs } from '../src/inputs/read-inputs.js';
+import type { ClientInputs } from '../src/inputs/read-inputs.js';
 import { run } from '../src/run.js';
 import { fakeClock } from './helpers/clock.js';
 import { createFakeRunner, type StubResponse } from './helpers/fake-runner.js';
-import { clearState } from './helpers/state.js';
+import { captureSavedState, clearState } from './helpers/state.js';
 import { stubUid } from './helpers/uid.js';
 
-const INPUTS: ActionInputs = {
+const INPUTS: ClientInputs = {
+  mode: 'all',
   organization: 'example-team',
   mdmConfig: { organization: 'example-team', auth_client_secret: 'secret' },
   version: 'latest',
@@ -117,6 +118,77 @@ describe('run', () => {
     const lines = fake.commandLines();
     expect(lines.some((line) => line.endsWith(MDM_CONFIG_PATH))).toBe(true);
     expect(lines).toContain('warp-cli --accept-tos connect');
+  });
+
+  describe('with mode install', () => {
+    it('installs and stops: no configuration, registration or state for cleanup', async () => {
+      const state = await captureSavedState();
+
+      try {
+        const fake = createFakeRunner(HAPPY_PATH);
+        const install = vi.fn().mockResolvedValue(undefined);
+
+        await run({
+          platform: 'linux',
+          runner: fake.runner,
+          inputs: { mode: 'install', version: '2026.6.822.0' },
+          install,
+          clock: fakeClock(),
+        });
+
+        expect(install).toHaveBeenCalledWith({ runner: fake.runner, version: '2026.6.822.0' });
+        expect(fake.commandLines()).toEqual(['warp-cli --version']);
+        expect(await state.read()).toBe('');
+      } finally {
+        state.restore();
+      }
+    });
+  });
+
+  describe('with mode connect', () => {
+    it('configures and connects the installed client without installing', async () => {
+      const fake = simulatedClient();
+      const install = vi.fn().mockResolvedValue(undefined);
+
+      await run({
+        platform: 'linux',
+        runner: fake.runner,
+        inputs: { ...INPUTS, mode: 'connect' },
+        install,
+        clock: fakeClock(),
+      });
+
+      expect(install).not.toHaveBeenCalled();
+      const lines = fake.commandLines();
+      expect(lines.some((line) => line.endsWith(MDM_CONFIG_PATH))).toBe(true);
+      expect(lines).toContain('warp-cli --accept-tos connect');
+    });
+
+    it('fails before writing anything when the client is not installed', async () => {
+      const state = await captureSavedState();
+
+      try {
+        const fake = createFakeRunner([
+          ...HAPPY_PATH,
+          { match: 'warp-cli --version', exitCode: 127 },
+        ]);
+
+        await expect(
+          run({
+            platform: 'linux',
+            runner: fake.runner,
+            inputs: { ...INPUTS, mode: 'connect' },
+            install: () => Promise.resolve(),
+            clock: fakeClock(),
+          }),
+        ).rejects.toThrow(/not installed, and mode is connect/);
+
+        expect(fake.commandLines()).toEqual(['warp-cli --version']);
+        expect(await state.read()).toBe('');
+      } finally {
+        state.restore();
+      }
+    });
   });
 
   it('writes the configuration before installing, so a fresh daemon reads it at startup', async () => {
@@ -383,13 +455,7 @@ describe('run', () => {
   });
 
   it('records the configuration before writing it, so cleanup runs however this step fails', async () => {
-    const { mkdtemp, readFile, writeFile } = await import('node:fs/promises');
-    const { tmpdir } = await import('node:os');
-    const { join } = await import('node:path');
-
-    const statePath = join(await mkdtemp(join(tmpdir(), 'cf-one-state-')), 'state.txt');
-    await writeFile(statePath, '');
-    process.env['GITHUB_STATE'] = statePath;
+    const state = await captureSavedState();
 
     try {
       const fake = createFakeRunner(HAPPY_PATH);
@@ -404,9 +470,9 @@ describe('run', () => {
         }),
       ).rejects.toThrow(/apt-get failed/);
 
-      expect(await readFile(statePath, 'utf8')).toContain('configured');
+      expect(await state.read()).toContain('configured');
     } finally {
-      delete process.env['GITHUB_STATE'];
+      state.restore();
     }
   });
 

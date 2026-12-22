@@ -12,10 +12,16 @@ export interface ActionInputDefinition {
 
 export const ACTION_INPUTS: readonly ActionInputDefinition[] = [
   {
+    name: 'mode',
+    default: 'all',
+    description:
+      'What to do. all installs, configures and connects the client. install only installs it, for example into a custom runner image, and needs no credentials. connect configures and connects a client that is already installed.',
+  },
+  {
     name: 'version',
     default: 'latest',
     description:
-      'Client version to install, for example 2026.6.822.0. Use latest to track the Cloudflare package repository.',
+      'Client version to install, for example 2026.6.822.0. Use latest to track the Cloudflare package repository. Ignored when mode is connect.',
   },
   {
     name: 'connect',

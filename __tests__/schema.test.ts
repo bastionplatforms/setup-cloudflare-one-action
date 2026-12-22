@@ -11,7 +11,7 @@ import { MDM_PARAMETERS } from '../src/inputs/mdm-parameters.js';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 interface ActionYml {
-  readonly inputs: Record<string, { description: string; required?: boolean; default?: string }>;
+  readonly inputs: Record<string, { description: string; default?: string }>;
   readonly outputs: Record<string, { description: string }>;
   readonly runs: { using: string; main: string; post: string; 'post-if': string };
 }
@@ -94,19 +94,16 @@ describe('parameter schema', () => {
 
 describe('action.yml', () => {
   it('is the schema, as the runner will parse it', () => {
-    const entry = (definition: { description: string; required?: boolean; default?: string }) => ({
+    const entry = (definition: { description: string; default?: string }) => ({
       description: definition.description,
-      ...(definition.required === true && { required: true }),
       ...(definition.default !== undefined && { default: definition.default }),
     });
 
     expect(actionYml.inputs).toEqual(
       Object.fromEntries([
-        // MDM defaults live in code only; see scripts/generate-docs.ts.
-        ...MDM_PARAMETERS.map(({ input, description, required }) => [
-          input,
-          entry({ description, ...(required === true && { required }) }),
-        ]),
+        // MDM defaults and required flags live in code only; see
+        // scripts/generate-docs.ts.
+        ...MDM_PARAMETERS.map(({ input, description }) => [input, entry({ description })]),
         ...ACTION_INPUTS.map((input) => [input.name, entry(input)]),
       ]),
     );

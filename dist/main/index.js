@@ -33011,9 +33011,14 @@ async function disableManDbRebuild(runner) {
  */
 const ACTION_INPUTS = [
     {
+        name: 'mode',
+        default: 'all',
+        description: 'What to do. all installs, configures and connects the client. install only installs it, for example into a custom runner image, and needs no credentials. connect configures and connects a client that is already installed.',
+    },
+    {
         name: 'version',
         default: 'latest',
-        description: 'Client version to install, for example 2026.6.822.0. Use latest to track the Cloudflare package repository.',
+        description: 'Client version to install, for example 2026.6.822.0. Use latest to track the Cloudflare package repository. Ignored when mode is connect.',
     },
     {
         name: 'connect',
@@ -33166,6 +33171,7 @@ const coreInputSource = {
         warning(message);
     },
 };
+const MODES = ['all', 'install', 'connect'];
 class InputError extends Error {
     constructor(message) {
         super(message);
@@ -33245,8 +33251,45 @@ function parseAdditionalConfig(raw) {
     }
     return result;
 }
+function parseMode(raw) {
+    const mode = MODES.find((candidate) => candidate === raw.trim().toLowerCase());
+    if (mode === undefined) {
+        throw new InputError(`Input "mode" must be one of ${MODES.join(', ')}, but was "${raw}".`);
+    }
+    return mode;
+}
+/**
+ * Warns about inputs the caller set that the chosen mode does not read. The
+ * runner fills in `action.yml` defaults, so only a value that differs from its
+ * default counts as set.
+ */
+function warnIgnored(source, mode, names) {
+    const ignored = names.filter((name) => {
+        const value = source.get(name).trim();
+        return value !== '' && value !== ACTION_INPUT_DEFAULTS.get(name);
+    });
+    if (ignored.length > 0) {
+        source.warning(`Ignoring ${ignored.map((name) => `"${name}"`).join(', ')} because mode is ${mode}.`);
+    }
+}
+/** The inputs `mode: install` ignores. */
+const CLIENT_INPUT_NAMES = [
+    ...MDM_PARAMETERS.map((parameter) => parameter.input),
+    ...ACTION_INPUTS.map((input) => input.name).filter((name) => name !== 'mode' && name !== 'version'),
+];
 /** Reads, validates and normalizes every workflow input. */
 function readInputs(source = coreInputSource) {
+    const mode = parseMode(read(source, 'mode'));
+    if (mode === 'install') {
+        warnIgnored(source, mode, CLIENT_INPUT_NAMES);
+        return { mode, version: read(source, 'version') };
+    }
+    if (mode === 'connect') {
+        warnIgnored(source, mode, ['version']);
+    }
+    return readClientInputs(source, mode);
+}
+function readClientInputs(source, mode) {
     const mdmConfig = {};
     const suppliedBy = new Map();
     for (const parameter of MDM_PARAMETERS) {
@@ -33300,6 +33343,7 @@ function readInputs(source = coreInputSource) {
     // knows which networks exist.
     const virtualNetwork = read(source, 'virtual-network');
     return {
+        mode,
         organization,
         mdmConfig,
         version: read(source, 'version'),
@@ -33660,7 +33704,11 @@ const EXPLICIT_REGISTRATION_TIMEOUT_MS = 30_000;
 /** `warp-cli settings` labels for the tunnel protocol and post-quantum state. */
 const TUNNEL_PROTOCOL_SETTING = 'WARP tunnel protocol';
 const POST_QUANTUM_SETTING = 'Post-quantum support for MASQUE';
-/** Installs, configures and (by default) connects the Cloudflare One client. */
+/**
+ * Installs, configures and (by default) connects the Cloudflare One client.
+ * `mode` narrows this to installing only, or to configuring and connecting a
+ * client that is already installed.
+ */
 async function run(options = {}) {
     assertLinux(options.platform ?? process.platform);
     const runner = options.runner ?? runCommand;
@@ -33668,6 +33716,16 @@ async function run(options = {}) {
     const install = options.install ?? installClient;
     const clock = options.clock ?? defaultClock;
     const warp = new WarpCli(runner);
+    if (inputs.mode === 'install') {
+        await installOnly(warp, runner, install, inputs);
+        return;
+    }
+    // Checked before anything is written, so a broken image leaves nothing to
+    // clean up.
+    if (inputs.mode === 'connect' && !(await warp.isInstalled())) {
+        throw new Error('The Cloudflare One client is not installed, and mode is connect, which does not install it. ' +
+            'Install it into the runner image with mode: install, or use mode: all.');
+    }
     // A running daemon will not notice a new mdm.xml until it restarts; a fresh
     // install reads the file when it first starts.
     const serviceWasRunning = await isServiceActive(runner, WARP_SERVICE_UNIT);
@@ -33676,9 +33734,11 @@ async function run(options = {}) {
     saveState(StateKey.Cleanup, String(inputs.cleanup));
     saveState(StateKey.Configured, 'true');
     await group('Write managed configuration', () => writeMdmConfig(runner, inputs.mdmConfig));
-    await group('Install the Cloudflare One client', async () => {
-        await install({ runner, version: inputs.version });
-    });
+    if (inputs.mode === 'all') {
+        await group('Install the Cloudflare One client', async () => {
+            await install({ runner, version: inputs.version });
+        });
+    }
     // A running daemon must restart to read the new mdm.xml; an installed but
     // stopped one must be started.
     if (serviceWasRunning || !(await isServiceActive(runner, WARP_SERVICE_UNIT))) {
@@ -33719,6 +33779,21 @@ async function run(options = {}) {
     setOutput('connected', 'true');
     setOutput('virtual-network-id', selectedNetwork?.id ?? '');
     await writeSummary(inputs, version, true, selectedNetwork);
+}
+/**
+ * Installs the client and nothing else: no `mdm.xml`, no registration, and no
+ * state, so the post step has nothing to undo.
+ */
+async function installOnly(warp, runner, install, inputs) {
+    await group('Install the Cloudflare One client', async () => {
+        await install({ runner, version: inputs.version });
+    });
+    const version = await warp.version();
+    if (version !== undefined) {
+        info(`Cloudflare One client ${version} is installed.`);
+    }
+    setOutput('version', version ?? '');
+    setOutput('connected', 'false');
 }
 /**
  * Waits for the registration the daemon creates from `mdm.xml`. If none

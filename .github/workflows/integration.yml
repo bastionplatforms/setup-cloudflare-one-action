@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   connect:
-    name: Connect on ${{ matrix.runner }}
+    name: Connect on ${{ matrix.runner }}${{ matrix.split && ' after a separate install' || '' }}
     # Forks get no secrets, so their pull requests skip this job.
     if: >-
       github.repository == 'bastionplatforms/setup-cloudflare-one-action' &&
@@ -34,13 +34,26 @@ jobs:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        split: [false]
+        include:
+          # The custom-image flow: the daemon first starts without mdm.xml and
+          # must register once mode connect writes it.
+          - runner: ubuntu-24.04
+            split: true
     steps:
       - uses: actions/checkout@v7
+
+      - name: Install only
+        if: matrix.split
+        uses: ./
+        with:
+          mode: install
 
       - name: Set up the Cloudflare One client
         id: setup
         uses: ./
         with:
+          mode: ${{ matrix.split && 'connect' || 'all' }}
           organization: ${{ vars.CLOUDFLARE_ONE_ORGANIZATION }}
           auth-client-id: ${{ secrets.CLOUDFLARE_ONE_CLIENT_ID }}
           auth-client-secret: ${{ secrets.CLOUDFLARE_ONE_CLIENT_SECRET }}

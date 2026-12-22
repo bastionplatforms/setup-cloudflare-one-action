@@ -67,6 +67,29 @@ covers the first two steps):
 `latest` installs from Cloudflare's package repository; a pinned version comes
 from Cloudflare's download service.
 
+### Install into a custom runner image
+
+`mode: install` installs the client and stops: it needs no credentials, writes
+no `mdm.xml` and registers nothing, so the image holds no organization data.
+Jobs on that image then use `mode: connect`, which configures and connects the
+installed client without touching `apt`, and fails if the client is missing.
+
+```yaml
+# The job that builds the image
+- uses: bastionplatforms/setup-cloudflare-one-action@v1
+  with:
+    mode: install
+    version: 2026.6.822.0
+
+# Jobs that run on it
+- uses: bastionplatforms/setup-cloudflare-one-action@v1
+  with:
+    mode: connect
+    organization: my-team
+    auth-client-id: ${{ secrets.CLOUDFLARE_ONE_CLIENT_ID }}
+    auth-client-secret: ${{ secrets.CLOUDFLARE_ONE_CLIENT_SECRET }}
+```
+
 ### Route through a virtual network
 
 ```yaml
@@ -150,15 +173,16 @@ step cannot release its registration.
 
 <!-- BEGIN GENERATED: action-inputs -->
 
-| Input                   | Default  | Description                                                                                                 |
-| ----------------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
-| `version`               | `latest` | Client version to install, for example 2026.6.822.0. Use latest to track the Cloudflare package repository. |
-| `connect`               | `true`   | Connect the tunnel after registering. Set to false to install and configure only.                           |
-| `virtual-network`       | _unset_  | Virtual network to route through once connected, given as either its name or its ID.                        |
-| `registration-timeout`  | `120`    | Seconds to wait for the client to register with your Cloudflare organization.                               |
-| `connect-timeout`       | `120`    | Seconds to wait for the tunnel to reach the connected state.                                                |
-| `cleanup`               | `true`   | Disconnect, delete the device registration and remove mdm.xml when the job finishes.                        |
-| `additional-mdm-config` | _unset_  | JSON object of extra MDM parameters to merge into mdm.xml, for parameters this action does not model yet.   |
+| Input                   | Default  | Description                                                                                                                                                                                                                   |
+| ----------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`                  | `all`    | What to do. all installs, configures and connects the client. install only installs it, for example into a custom runner image, and needs no credentials. connect configures and connects a client that is already installed. |
+| `version`               | `latest` | Client version to install, for example 2026.6.822.0. Use latest to track the Cloudflare package repository. Ignored when mode is connect.                                                                                     |
+| `connect`               | `true`   | Connect the tunnel after registering. Set to false to install and configure only.                                                                                                                                             |
+| `virtual-network`       | _unset_  | Virtual network to route through once connected, given as either its name or its ID.                                                                                                                                          |
+| `registration-timeout`  | `120`    | Seconds to wait for the client to register with your Cloudflare organization.                                                                                                                                                 |
+| `connect-timeout`       | `120`    | Seconds to wait for the tunnel to reach the connected state.                                                                                                                                                                  |
+| `cleanup`               | `true`   | Disconnect, delete the device registration and remove mdm.xml when the job finishes.                                                                                                                                          |
+| `additional-mdm-config` | _unset_  | JSON object of extra MDM parameters to merge into mdm.xml, for parameters this action does not model yet.                                                                                                                     |
 
 <!-- END GENERATED: action-inputs -->
 
@@ -169,7 +193,8 @@ Cloudflare's
 [parameter reference](https://developers.cloudflare.com/cloudflare-one/team-and-resources/devices/cloudflare-one-client/deployment/mdm-deployment/parameters/).
 An input left empty is omitted, so your device profile or Cloudflare's default
 applies, unless the table lists a default (`onboarding` is written as `false`).
-An input you set overrides the device profile.
+An input you set overrides the device profile. Required inputs are not needed
+when `mode` is `install`.
 
 <!-- BEGIN GENERATED: mdm-parameters -->
 
@@ -206,12 +231,13 @@ An input you set overrides the device profile.
 
 ## How it works
 
-**Main step**
+**Main step** (`mode: install` stops after installing the client)
 
 1. Validates the inputs and masks the service token secret.
 2. Writes `mdm.xml`, `root:root` mode `0600`.
-3. Installs `cloudflare-warp` with `apt-get`, and starts or restarts `warp-svc`
-   so it reads the new configuration.
+3. Installs `cloudflare-warp` with `apt-get` (skipped when `mode` is
+   `connect`), and starts or restarts `warp-svc` so it reads the new
+   configuration.
 4. Waits for the device to register from `mdm.xml`, falling back to
    `warp-cli registration new`.
 5. Connects, and switches to the requested virtual network.
