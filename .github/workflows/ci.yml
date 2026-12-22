@@ -95,6 +95,8 @@ jobs:
             echo "::error::Expected registration to fail without valid credentials."
             exit 1
           fi
+          # The daemon answers, so the step got past waiting for it and failed at registration.
+          warp-cli --accept-tos status
 
       - name: The client is installed and the daemon is running
         run: |
@@ -112,11 +114,69 @@ jobs:
           [ "$(sudo stat -c '%a %U %G' "$MDM_CONFIG")" = "600 root root" ]
           sudo grep -q '<key>organization</key>' "$MDM_CONFIG"
 
+  # The custom-image flow: install with no credentials, then configure a
+  # client that is already there. Registration fails for want of credentials,
+  # as in the smoke job.
+  split:
+    name: Install, then connect separately
+    needs: check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Connect without a client (expected to fail)
+        id: missing
+        continue-on-error: true
+        uses: ./
+        with:
+          mode: connect
+          organization: example-smoke-test
+          auth-client-id: 00000000000000000000000000000000.access
+          auth-client-secret: not-a-real-secret
+
+      - name: Install only
+        uses: ./
+        with:
+          mode: install
+
+      - name: Nothing but the client was installed
+        env:
+          MISSING_OUTCOME: ${{ steps.missing.outcome }}
+        run: |
+          [ "$MISSING_OUTCOME" = failure ] || { echo "::error::mode connect should fail without a client."; exit 1; }
+          warp-cli --version
+          if sudo test -e /var/lib/cloudflare-warp/mdm.xml; then
+            echo "::error::mode install wrote mdm.xml."
+            exit 1
+          fi
+
+      - name: Connect the installed client (registration is expected to fail)
+        id: connect
+        continue-on-error: true
+        uses: ./
+        with:
+          mode: connect
+          organization: example-smoke-test
+          auth-client-id: 00000000000000000000000000000000.access
+          auth-client-secret: not-a-real-secret
+          connect: false
+          registration-timeout: 20
+
+      - name: The step got as far as registration
+        env:
+          CONNECT_OUTCOME: ${{ steps.connect.outcome }}
+          MDM_CONFIG: ${{ steps.connect.outputs.mdm-config-path }}
+        run: |
+          [ "$CONNECT_OUTCOME" = failure ] || { echo "::error::Expected registration to fail without valid credentials."; exit 1; }
+          sudo grep -q '<key>organization</key>' "$MDM_CONFIG"
+          # The daemon answers, so the step got past waiting for it and failed at registration.
+          warp-cli --accept-tos status
+
   # The one check branch protection requires, so renaming or adding matrix
   # entries never strands a required check.
   ci-passed:
     name: CI passed
-    needs: [check, smoke]
+    needs: [check, smoke, split]
     if: always()
     runs-on: ubuntu-slim
     steps:

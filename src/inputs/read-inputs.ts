@@ -36,11 +36,24 @@ export const coreInputSource: InputSource = {
   },
 };
 
-export interface ActionInputs {
+/** What the action does; see the `mode` input. */
+export type ActionMode = 'all' | 'install' | 'connect';
+
+const MODES: readonly ActionMode[] = ['all', 'install', 'connect'];
+
+/** `mode: install` reads nothing but the version. */
+export interface InstallInputs {
+  readonly mode: 'install';
+  readonly version: string;
+}
+
+export interface ClientInputs {
+  readonly mode: 'all' | 'connect';
   /** Team name, written to `mdm.xml` and shown in the job summary. */
   readonly organization: string;
   /** Ordered MDM keys and values destined for `mdm.xml`. */
   readonly mdmConfig: PlistDict;
+  /** Ignored when `mode` is `connect`. */
   readonly version: string;
   readonly connect: boolean;
   /** Virtual network to route through, given as either an ID or a name. */
@@ -49,6 +62,8 @@ export interface ActionInputs {
   readonly connectTimeoutMs: number;
   readonly cleanup: boolean;
 }
+
+export type ActionInputs = InstallInputs | ClientInputs;
 
 export class InputError extends Error {
   constructor(message: string) {
@@ -161,8 +176,56 @@ export function parseAdditionalConfig(raw: string): PlistDict {
   return result;
 }
 
+function parseMode(raw: string): ActionMode {
+  const mode = MODES.find((candidate) => candidate === raw.trim().toLowerCase());
+  if (mode === undefined) {
+    throw new InputError(`Input "mode" must be one of ${MODES.join(', ')}, but was "${raw}".`);
+  }
+  return mode;
+}
+
+/**
+ * Warns about inputs the caller set that the chosen mode does not read. The
+ * runner fills in `action.yml` defaults, so only a value that differs from its
+ * default counts as set.
+ */
+function warnIgnored(source: InputSource, mode: ActionMode, names: readonly string[]): void {
+  const ignored = names.filter((name) => {
+    const value = source.get(name).trim();
+    return value !== '' && value !== ACTION_INPUT_DEFAULTS.get(name);
+  });
+  if (ignored.length > 0) {
+    source.warning(
+      `Ignoring ${ignored.map((name) => `"${name}"`).join(', ')} because mode is ${mode}.`,
+    );
+  }
+}
+
+/** The inputs `mode: install` ignores. */
+const CLIENT_INPUT_NAMES = [
+  ...MDM_PARAMETERS.map((parameter) => parameter.input),
+  ...ACTION_INPUTS.map((input) => input.name).filter(
+    (name) => name !== 'mode' && name !== 'version',
+  ),
+];
+
 /** Reads, validates and normalizes every workflow input. */
 export function readInputs(source: InputSource = coreInputSource): ActionInputs {
+  const mode = parseMode(read(source, 'mode'));
+
+  if (mode === 'install') {
+    warnIgnored(source, mode, CLIENT_INPUT_NAMES);
+    return { mode, version: read(source, 'version') };
+  }
+
+  if (mode === 'connect') {
+    warnIgnored(source, mode, ['version']);
+  }
+
+  return readClientInputs(source, mode);
+}
+
+function readClientInputs(source: InputSource, mode: ClientInputs['mode']): ClientInputs {
   const mdmConfig: Record<string, PlistValue> = {};
   const suppliedBy = new Map<string, string>();
 
@@ -239,6 +302,7 @@ export function readInputs(source: InputSource = coreInputSource): ActionInputs 
   const virtualNetwork = read(source, 'virtual-network');
 
   return {
+    mode,
     organization,
     mdmConfig,
     version: read(source, 'version'),

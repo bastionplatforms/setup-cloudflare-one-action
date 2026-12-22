@@ -3,7 +3,12 @@ import * as core from '@actions/core';
 import { errorMessage } from './lib/errors.js';
 import { runCommand, type CommandRunner } from './lib/exec.js';
 import { installClient } from './client/install.js';
-import { readInputs, type ActionInputs } from './inputs/read-inputs.js';
+import {
+  readInputs,
+  type ActionInputs,
+  type ClientInputs,
+  type InstallInputs,
+} from './inputs/read-inputs.js';
 import { MDM_CONFIG_PATH, writeMdmConfig } from './client/mdm-config.js';
 import { StateKey } from './state.js';
 import { isServiceActive, restartService } from './lib/system.js';
@@ -37,7 +42,11 @@ export interface RunOptions {
   readonly clock?: WaitClock;
 }
 
-/** Installs, configures and (by default) connects the Cloudflare One client. */
+/**
+ * Installs, configures and (by default) connects the Cloudflare One client.
+ * `mode` narrows this to installing only, or to configuring and connecting a
+ * client that is already installed.
+ */
 export async function run(options: RunOptions = {}): Promise<void> {
   assertLinux(options.platform ?? process.platform);
 
@@ -46,6 +55,20 @@ export async function run(options: RunOptions = {}): Promise<void> {
   const install = options.install ?? installClient;
   const clock = options.clock ?? defaultClock;
   const warp = new WarpCli(runner);
+
+  if (inputs.mode === 'install') {
+    await installOnly(warp, runner, install, inputs);
+    return;
+  }
+
+  // Checked before anything is written, so a broken image leaves nothing to
+  // clean up.
+  if (inputs.mode === 'connect' && !(await warp.isInstalled())) {
+    throw new Error(
+      'The Cloudflare One client is not installed, and mode is connect, which does not install it. ' +
+        'Install it into the runner image with mode: install, or use mode: all.',
+    );
+  }
 
   // A running daemon will not notice a new mdm.xml until it restarts; a fresh
   // install reads the file when it first starts.
@@ -58,9 +81,11 @@ export async function run(options: RunOptions = {}): Promise<void> {
 
   await core.group('Write managed configuration', () => writeMdmConfig(runner, inputs.mdmConfig));
 
-  await core.group('Install the Cloudflare One client', async () => {
-    await install({ runner, version: inputs.version });
-  });
+  if (inputs.mode === 'all') {
+    await core.group('Install the Cloudflare One client', async () => {
+      await install({ runner, version: inputs.version });
+    });
+  }
 
   // A running daemon must restart to read the new mdm.xml; an installed but
   // stopped one must be started.
@@ -113,13 +138,35 @@ export async function run(options: RunOptions = {}): Promise<void> {
 }
 
 /**
+ * Installs the client and nothing else: no `mdm.xml`, no registration, and no
+ * state, so the post step has nothing to undo.
+ */
+async function installOnly(
+  warp: WarpCli,
+  runner: CommandRunner,
+  install: NonNullable<RunOptions['install']>,
+  inputs: InstallInputs,
+): Promise<void> {
+  await core.group('Install the Cloudflare One client', async () => {
+    await install({ runner, version: inputs.version });
+  });
+
+  const version = await warp.version();
+  if (version !== undefined) {
+    core.info(`Cloudflare One client ${version} is installed.`);
+  }
+  core.setOutput('version', version ?? '');
+  core.setOutput('connected', 'false');
+}
+
+/**
  * Waits for the registration the daemon creates from `mdm.xml`. If none
  * appears, registers explicitly and waits again; `registration new` fails when
  * the daemon registered in the meantime, so the second wait decides success.
  */
 async function waitForRegistration(
   warp: WarpCli,
-  inputs: ActionInputs,
+  inputs: ClientInputs,
   clock: WaitClock,
 ): Promise<void> {
   const options = {
@@ -164,7 +211,7 @@ async function waitForRegistration(
 async function selectVirtualNetwork(
   warp: WarpCli,
   requested: string,
-  inputs: ActionInputs,
+  inputs: ClientInputs,
   clock: WaitClock,
 ): Promise<VirtualNetwork> {
   let switched = false;
@@ -220,7 +267,7 @@ async function selectVirtualNetwork(
  * reports, and warns when either contradicts an input the caller set. Never
  * fails: the lines may be absent from other client versions.
  */
-async function reportTunnelSettings(warp: WarpCli, inputs: ActionInputs): Promise<void> {
+async function reportTunnelSettings(warp: WarpCli, inputs: ClientInputs): Promise<void> {
   let settings: ReadonlyMap<string, string>;
   try {
     settings = await warp.settings();
@@ -289,7 +336,7 @@ async function waitForDaemon(warp: WarpCli, clock: WaitClock): Promise<void> {
  */
 async function waitForConnection(
   warp: WarpCli,
-  inputs: ActionInputs,
+  inputs: ClientInputs,
   clock: WaitClock,
 ): Promise<WarpStatus> {
   return waitFor(
@@ -325,7 +372,7 @@ function needsConnect(status: WarpStatus): boolean {
 }
 
 async function writeSummary(
-  inputs: ActionInputs,
+  inputs: ClientInputs,
   version: string | undefined,
   connected: boolean,
   virtualNetwork?: VirtualNetwork,

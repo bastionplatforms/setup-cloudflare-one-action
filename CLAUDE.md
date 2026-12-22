@@ -65,6 +65,13 @@ instead of mocking modules. Preserve this when adding code.
 reads it at first start; a daemon that was already running is restarted, and
 an installed but stopped one is started.
 
+**`mode` splits the flow for custom runner images.** `install` only installs:
+no credentials, no `mdm.xml`, no saved state, so the post step does nothing.
+`connect` skips `apt` and fails before writing anything if `warp-cli` is
+missing. `readInputs` returns `InstallInputs` or `ClientInputs` accordingly.
+Because `install` needs no credentials, `action.yml` marks no input required;
+`read-inputs.ts` enforces them for the other modes.
+
 **Registration comes from `mdm.xml`.** The daemon registers itself from the
 service token. Detect it with `warp-cli registration show` and its
 `Device ID: <uuid>` line, never with `warp-cli settings`: its `Organization`

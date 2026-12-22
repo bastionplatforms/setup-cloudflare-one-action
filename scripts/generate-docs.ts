@@ -49,13 +49,9 @@ function describeType(parameter: MdmParameter): string {
 
 function renderInputEntry(
   name: string,
-  definition: { description: string; required?: boolean; default?: string },
+  definition: { description: string; default?: string },
 ): string {
   const lines = [`  ${name}:`, `    description: ${scalar(definition.description)}`];
-
-  if (definition.required === true) {
-    lines.push('    required: true');
-  }
 
   if (definition.default !== undefined) {
     lines.push(`    default: ${scalar(definition.default)}`);
@@ -79,8 +75,11 @@ const defaultCell = (value: string | undefined): string =>
 function renderActionYml(): string {
   // MDM defaults are applied in code, not here: the runner fills in action.yml
   // defaults, which would make every defaulted parameter look caller-supplied.
-  const mdmEntries = MDM_PARAMETERS.map(({ input, description, required }) =>
-    renderInputEntry(input, { description, ...(required === true && { required }) }),
+  // Nor is `required` emitted: mode install needs no credentials, and linters
+  // such as actionlint would flag every install-only step. read-inputs.ts
+  // enforces it for the modes that register.
+  const mdmEntries = MDM_PARAMETERS.map(({ input, description }) =>
+    renderInputEntry(input, { description }),
   );
   const actionEntries = ACTION_INPUTS.map((input) => renderInputEntry(input.name, input));
 

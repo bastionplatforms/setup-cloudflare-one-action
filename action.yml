@@ -16,15 +16,12 @@ inputs:
   # Reference: https://developers.cloudflare.com/cloudflare-one/team-and-resources/devices/cloudflare-one-client/deployment/mdm-deployment/parameters/
   organization:
     description: 'Cloudflare Zero Trust team name to register the device with, without the .cloudflareaccess.com suffix.'
-    required: true
 
   auth-client-id:
     description: 'Client ID of the Access service token used to enroll the device without a browser.'
-    required: true
 
   auth-client-secret:
     description: 'Client secret of the Access service token used to enroll the device.'
-    required: true
 
   enable-pmtud:
     description: 'Enable Path MTU Discovery on the tunnel.'
@@ -51,8 +48,12 @@ inputs:
     description: 'Tunnel protocol used for WARP traffic.'
 
   # Action behavior.
+  mode:
+    description: 'What to do. all installs, configures and connects the client. install only installs it, for example into a custom runner image, and needs no credentials. connect configures and connects a client that is already installed.'
+    default: 'all'
+
   version:
-    description: 'Client version to install, for example 2026.6.822.0. Use latest to track the Cloudflare package repository.'
+    description: 'Client version to install, for example 2026.6.822.0. Use latest to track the Cloudflare package repository. Ignored when mode is connect.'
     default: 'latest'
 
   connect:

@@ -24,6 +24,7 @@ export interface MdmParameter {
   readonly type: MdmValueType;
   /** Single-sentence description, mirrored verbatim into `action.yml`. */
   readonly description: string;
+  /** Required to register, so in every mode but `install`. */
   readonly required?: boolean;
   /**
    * Value used when the input is omitted. Absent means the key is left out of
