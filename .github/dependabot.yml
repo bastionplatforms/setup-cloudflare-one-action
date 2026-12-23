@@ -11,6 +11,13 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    ignore:
+      # typescript-eslint does not support TypeScript 7. Remove once it does.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+      # Types follow the node24 runtime declared in action.yml.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
     groups:
       # Only these change dist/, so only this group's PR needs `pnpm build`
       # pushed to it before CI passes. Dependabot uses the first matching group.
