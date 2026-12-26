@@ -176,7 +176,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 ---
 
 Name: semver
-Version: 7.8.5
+Version: 7.8.6
 License: ISC
 Private: false
 Description: The semantic version parser used by npm.
