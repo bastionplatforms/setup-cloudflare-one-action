@@ -37,14 +37,19 @@ export const coreInputSource: InputSource = {
 };
 
 /** What the action does; see the `mode` input. */
-export type ActionMode = 'all' | 'install' | 'connect';
+export type ActionMode = 'all' | 'install' | 'connect' | 'disconnect';
 
-const MODES: readonly ActionMode[] = ['all', 'install', 'connect'];
+const MODES: readonly ActionMode[] = ['all', 'install', 'connect', 'disconnect'];
 
 /** `mode: install` reads nothing but the version. */
 export interface InstallInputs {
   readonly mode: 'install';
   readonly version: string;
+}
+
+/** `mode: disconnect` reads nothing else. */
+export interface DisconnectInputs {
+  readonly mode: 'disconnect';
 }
 
 export interface ClientInputs {
@@ -63,7 +68,7 @@ export interface ClientInputs {
   readonly cleanup: boolean;
 }
 
-export type ActionInputs = InstallInputs | ClientInputs;
+export type ActionInputs = InstallInputs | DisconnectInputs | ClientInputs;
 
 export class InputError extends Error {
   constructor(message: string) {
@@ -201,7 +206,7 @@ function warnIgnored(source: InputSource, mode: ActionMode, names: readonly stri
   }
 }
 
-/** The inputs `mode: install` ignores. */
+/** The inputs `mode: install` and `mode: disconnect` ignore. */
 const CLIENT_INPUT_NAMES = [
   ...MDM_PARAMETERS.map((parameter) => parameter.input),
   ...ACTION_INPUTS.map((input) => input.name).filter(
@@ -216,6 +221,11 @@ export function readInputs(source: InputSource = coreInputSource): ActionInputs 
   if (mode === 'install') {
     warnIgnored(source, mode, CLIENT_INPUT_NAMES);
     return { mode, version: read(source, 'version') };
+  }
+
+  if (mode === 'disconnect') {
+    warnIgnored(source, mode, [...CLIENT_INPUT_NAMES, 'version']);
+    return { mode };
   }
 
   if (mode === 'connect') {

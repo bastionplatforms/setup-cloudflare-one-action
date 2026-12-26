@@ -68,9 +68,15 @@ an installed but stopped one is started.
 **`mode` splits the flow for custom runner images.** `install` only installs:
 no credentials, no `mdm.xml`, no saved state, so the post step does nothing.
 `connect` skips `apt` and fails before writing anything if `warp-cli` is
-missing. `readInputs` returns `InstallInputs` or `ClientInputs` accordingly.
-Because `install` needs no credentials, `action.yml` marks no input required;
-`read-inputs.ts` enforces them for the other modes.
+missing. `readInputs` returns `InstallInputs`, `DisconnectInputs` or
+`ClientInputs` accordingly. Because `install` and `disconnect` need no
+credentials, `action.yml` marks no input required; `read-inputs.ts` enforces
+them for the other modes.
+
+**`mode: disconnect` only takes the tunnel down.** It polls `status`, issuing
+`disconnect` until the client reports it is down, and fails on timeout. It saves
+no state: the connecting step's post step still owns `mdm.xml` and the
+registration.
 
 **Registration comes from `mdm.xml`.** The daemon registers itself from the
 service token. Detect it with `warp-cli registration show` and its

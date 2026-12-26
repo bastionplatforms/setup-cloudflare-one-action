@@ -18,7 +18,7 @@ const MINIMUM = {
 /** Reads inputs in a mode that registers, so every client field is present. */
 function readClient(source: InputSource): ClientInputs {
   const inputs = readInputs(source);
-  if (inputs.mode === 'install') {
+  if (inputs.mode === 'install' || inputs.mode === 'disconnect') {
     throw new Error('Expected a mode that registers.');
   }
   return inputs;
@@ -320,9 +320,23 @@ describe('readInputs mode', () => {
     expect(pinned.warnings).toEqual(['Ignoring "version" because mode is connect.']);
   });
 
+  it('needs nothing to disconnect, and warns about what it ignores', () => {
+    const bare = inputSource({ mode: 'disconnect', version: 'latest', cleanup: 'true' });
+    expect(readInputs(bare)).toEqual({ mode: 'disconnect' });
+    expect(bare.warnings).toEqual([]);
+
+    const extra = inputSource({ ...MINIMUM, mode: 'disconnect', version: '2026.6.822.0' });
+    expect(readInputs(extra)).toEqual({ mode: 'disconnect' });
+    expect(extra.warnings).toEqual([
+      'Ignoring "organization", "auth-client-id", "auth-client-secret", "version" because mode is disconnect.',
+    ]);
+  });
+
   it('rejects an unknown mode', () => {
     expect(() => readInputs(inputSource({ ...MINIMUM, mode: 'deploy' }))).toThrow(
-      new InputError('Input "mode" must be one of all, install, connect, but was "deploy".'),
+      new InputError(
+        'Input "mode" must be one of all, install, connect, disconnect, but was "deploy".',
+      ),
     );
   });
 });
