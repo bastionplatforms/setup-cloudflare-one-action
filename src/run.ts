@@ -187,7 +187,7 @@ async function disconnectOnly(warp: WarpCli, clock: WaitClock): Promise<void> {
           return true;
         }
         await warp.disconnect();
-        return false;
+        return isTunnelDown(await warp.status());
       },
       {
         description: 'the tunnel to disconnect',

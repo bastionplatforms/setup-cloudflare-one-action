@@ -192,16 +192,15 @@ describe('run', () => {
   });
 
   describe('with mode disconnect', () => {
-    const disconnect = (runner: CommandRunner) =>
+    const disconnect = (runner: CommandRunner, clock = fakeClock()) =>
       run({
         platform: 'linux',
         runner,
         inputs: { mode: 'disconnect' },
         install: () => Promise.reject(new Error('must not install')),
-        clock: fakeClock(),
+        clock,
       });
 
-    /** A connected client whose first `failures` disconnect calls fail. */
     function connectedClient(failures = 0) {
       const fake = createFakeRunner(HAPPY_PATH);
       let remaining = failures;
@@ -242,6 +241,14 @@ describe('run', () => {
       } finally {
         state.restore();
       }
+    });
+
+    it('confirms a successful disconnect without waiting for another poll', async () => {
+      const sleep = vi.fn(() => Promise.resolve());
+
+      await disconnect(connectedClient().runner, { ...fakeClock(), sleep });
+
+      expect(sleep).not.toHaveBeenCalled();
     });
 
     it('retries while the daemon is busy', async () => {

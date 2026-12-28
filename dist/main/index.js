@@ -33821,7 +33821,7 @@ async function disconnectOnly(warp, clock) {
                 return true;
             }
             await warp.disconnect();
-            return false;
+            return isTunnelDown(await warp.status());
         }, {
             description: 'the tunnel to disconnect',
             timeoutMs: DISCONNECT_TIMEOUT_MS,
