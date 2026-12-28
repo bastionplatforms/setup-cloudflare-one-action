@@ -1,6 +1,6 @@
 {
   "name": "setup-cloudflare-one-action",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "GitHub Action that installs, configures and connects the Cloudflare One client (formerly WARP) on Linux runners.",

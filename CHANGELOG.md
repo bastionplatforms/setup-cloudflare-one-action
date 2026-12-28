@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.1.0](https://github.com/bastionplatforms/setup-cloudflare-one-action/compare/v1.0.0...v1.1.0) (2026-12-28)
+
+
+### Features
+
+* add a disconnect mode ([#14](https://github.com/bastionplatforms/setup-cloudflare-one-action/issues/14)) ([fcc51f3](https://github.com/bastionplatforms/setup-cloudflare-one-action/commit/fcc51f36c4b397b2604371ea7bf44c42a2e4832c))
+
+
+### Bug Fixes
+
+* **deps:** bump semver from 7.8.5 to 7.8.6 ([#11](https://github.com/bastionplatforms/setup-cloudflare-one-action/issues/11)) ([da740b2](https://github.com/bastionplatforms/setup-cloudflare-one-action/commit/da740b2dc2ce5ededec188be839870b4dc54ec1d))
+* **deps:** bump undici from 6.28.1 to 6.29.2 ([#12](https://github.com/bastionplatforms/setup-cloudflare-one-action/issues/12)) ([350bb83](https://github.com/bastionplatforms/setup-cloudflare-one-action/commit/350bb83d2b5078ddf779b760953204904527789a))
+
 ## 1.0.0 (2026-12-23)
 
 
