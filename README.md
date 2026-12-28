@@ -90,6 +90,31 @@ installed client without touching `apt`, and fails if the client is missing.
     auth-client-secret: ${{ secrets.CLOUDFLARE_ONE_CLIENT_SECRET }}
 ```
 
+### Disconnect before the job ends
+
+`mode: disconnect` takes the tunnel down so later steps use the runner's own
+network. It needs no other inputs, and fails if the tunnel does not go down.
+
+```yaml
+- uses: bastionplatforms/setup-cloudflare-one-action@v1
+  with:
+    organization: my-team
+    auth-client-id: ${{ secrets.CLOUDFLARE_ONE_CLIENT_ID }}
+    auth-client-secret: ${{ secrets.CLOUDFLARE_ONE_CLIENT_SECRET }}
+
+- run: curl --fail http://api.svc.internal.example:8080/readyz
+
+- uses: bastionplatforms/setup-cloudflare-one-action@v1
+  with:
+    mode: disconnect
+
+- run: ./publish.sh # outside the tunnel
+```
+
+The device stays registered until the connecting step's post step deregisters
+it at the end of the job. Add `if: always()` to disconnect even when an earlier
+step fails.
+
 ### Route through a virtual network
 
 ```yaml
@@ -164,8 +189,8 @@ dedicated input.
       { "some_new_parameter": true }
 ```
 
-Avoid `switch_locked`: a locked client cannot be disconnected, so the post
-step cannot release its registration.
+Avoid `switch_locked`: a locked client cannot be disconnected, so
+`mode: disconnect` fails and the post step cannot release its registration.
 
 ## Inputs
 
@@ -173,16 +198,16 @@ step cannot release its registration.
 
 <!-- BEGIN GENERATED: action-inputs -->
 
-| Input                   | Default  | Description                                                                                                                                                                                                                   |
-| ----------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mode`                  | `all`    | What to do. all installs, configures and connects the client. install only installs it, for example into a custom runner image, and needs no credentials. connect configures and connects a client that is already installed. |
-| `version`               | `latest` | Client version to install, for example 2026.6.822.0. Use latest to track the Cloudflare package repository. Ignored when mode is connect.                                                                                     |
-| `connect`               | `true`   | Connect the tunnel after registering. Set to false to install and configure only.                                                                                                                                             |
-| `virtual-network`       | _unset_  | Virtual network to route through once connected, given as either its name or its ID.                                                                                                                                          |
-| `registration-timeout`  | `120`    | Seconds to wait for the client to register with your Cloudflare organization.                                                                                                                                                 |
-| `connect-timeout`       | `120`    | Seconds to wait for the tunnel to reach the connected state.                                                                                                                                                                  |
-| `cleanup`               | `true`   | Disconnect, delete the device registration and remove mdm.xml when the job finishes.                                                                                                                                          |
-| `additional-mdm-config` | _unset_  | JSON object of extra MDM parameters to merge into mdm.xml, for parameters this action does not model yet.                                                                                                                     |
+| Input                   | Default  | Description                                                                                                                                                                                                                                                                                                   |
+| ----------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`                  | `all`    | What to do. all installs, configures and connects the client. install only installs it, for example into a custom runner image, and needs no credentials. connect configures and connects a client that is already installed. disconnect takes the tunnel down before the job ends, and needs no credentials. |
+| `version`               | `latest` | Client version to install, for example 2026.6.822.0. Use latest to track the Cloudflare package repository. Ignored when mode is connect or disconnect.                                                                                                                                                       |
+| `connect`               | `true`   | Connect the tunnel after registering. Set to false to install and configure only.                                                                                                                                                                                                                             |
+| `virtual-network`       | _unset_  | Virtual network to route through once connected, given as either its name or its ID.                                                                                                                                                                                                                          |
+| `registration-timeout`  | `120`    | Seconds to wait for the client to register with your Cloudflare organization.                                                                                                                                                                                                                                 |
+| `connect-timeout`       | `120`    | Seconds to wait for the tunnel to reach the connected state.                                                                                                                                                                                                                                                  |
+| `cleanup`               | `true`   | Disconnect, delete the device registration and remove mdm.xml when the job finishes.                                                                                                                                                                                                                          |
+| `additional-mdm-config` | _unset_  | JSON object of extra MDM parameters to merge into mdm.xml, for parameters this action does not model yet.                                                                                                                                                                                                     |
 
 <!-- END GENERATED: action-inputs -->
 
@@ -194,7 +219,7 @@ Cloudflare's
 An input left empty is omitted, so your device profile or Cloudflare's default
 applies, unless the table lists a default (`onboarding` is written as `false`).
 An input you set overrides the device profile. Required inputs are not needed
-when `mode` is `install`.
+when `mode` is `install` or `disconnect`.
 
 <!-- BEGIN GENERATED: mdm-parameters -->
 
@@ -231,7 +256,8 @@ when `mode` is `install`.
 
 ## How it works
 
-**Main step** (`mode: install` stops after installing the client)
+**Main step** (`mode: install` stops after installing the client;
+`mode: disconnect` only takes the tunnel down)
 
 1. Validates the inputs and masks the service token secret.
 2. Writes `mdm.xml`, `root:root` mode `0600`.

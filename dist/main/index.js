@@ -33488,12 +33488,12 @@ const ACTION_INPUTS = [
     {
         name: 'mode',
         default: 'all',
-        description: 'What to do. all installs, configures and connects the client. install only installs it, for example into a custom runner image, and needs no credentials. connect configures and connects a client that is already installed.',
+        description: 'What to do. all installs, configures and connects the client. install only installs it, for example into a custom runner image, and needs no credentials. connect configures and connects a client that is already installed. disconnect takes the tunnel down before the job ends, and needs no credentials.',
     },
     {
         name: 'version',
         default: 'latest',
-        description: 'Client version to install, for example 2026.6.822.0. Use latest to track the Cloudflare package repository. Ignored when mode is connect.',
+        description: 'Client version to install, for example 2026.6.822.0. Use latest to track the Cloudflare package repository. Ignored when mode is connect or disconnect.',
     },
     {
         name: 'connect',
@@ -33646,7 +33646,7 @@ const coreInputSource = {
         warning(message);
     },
 };
-const MODES = ['all', 'install', 'connect'];
+const MODES = ['all', 'install', 'connect', 'disconnect'];
 class InputError extends Error {
     constructor(message) {
         super(message);
@@ -33747,7 +33747,7 @@ function warnIgnored(source, mode, names) {
         source.warning(`Ignoring ${ignored.map((name) => `"${name}"`).join(', ')} because mode is ${mode}.`);
     }
 }
-/** The inputs `mode: install` ignores. */
+/** The inputs `mode: install` and `mode: disconnect` ignore. */
 const CLIENT_INPUT_NAMES = [
     ...MDM_PARAMETERS.map((parameter) => parameter.input),
     ...ACTION_INPUTS.map((input) => input.name).filter((name) => name !== 'mode' && name !== 'version'),
@@ -33758,6 +33758,10 @@ function readInputs(source = coreInputSource) {
     if (mode === 'install') {
         warnIgnored(source, mode, CLIENT_INPUT_NAMES);
         return { mode, version: read(source, 'version') };
+    }
+    if (mode === 'disconnect') {
+        warnIgnored(source, mode, [...CLIENT_INPUT_NAMES, 'version']);
+        return { mode };
     }
     if (mode === 'connect') {
         warnIgnored(source, mode, ['version']);
@@ -34176,13 +34180,15 @@ async function waitFor(probe, options) {
 const DAEMON_READY_TIMEOUT_MS = 60_000;
 /** Milliseconds to wait for a registration after falling back to `registration new`. */
 const EXPLICIT_REGISTRATION_TIMEOUT_MS = 30_000;
+/** Milliseconds to keep trying to take the tunnel down with `mode: disconnect`. */
+const DISCONNECT_TIMEOUT_MS = 60_000;
 /** `warp-cli settings` labels for the tunnel protocol and post-quantum state. */
 const TUNNEL_PROTOCOL_SETTING = 'WARP tunnel protocol';
 const POST_QUANTUM_SETTING = 'Post-quantum support for MASQUE';
 /**
  * Installs, configures and (by default) connects the Cloudflare One client.
  * `mode` narrows this to installing only, or to configuring and connecting a
- * client that is already installed.
+ * client that is already installed, or makes it disconnect the tunnel instead.
  */
 async function run(options = {}) {
     assertLinux(options.platform ?? process.platform);
@@ -34193,6 +34199,10 @@ async function run(options = {}) {
     const warp = new WarpCli(runner);
     if (inputs.mode === 'install') {
         await installOnly(warp, runner, install, inputs);
+        return;
+    }
+    if (inputs.mode === 'disconnect') {
+        await disconnectOnly(warp, clock);
         return;
     }
     // Checked before anything is written, so a broken image leaves nothing to
@@ -34268,6 +34278,36 @@ async function installOnly(warp, runner, install, inputs) {
         info(`Cloudflare One client ${version} is installed.`);
     }
     setOutput('version', version ?? '');
+    setOutput('connected', 'false');
+}
+/**
+ * Takes the tunnel down and nothing else. The registration and `mdm.xml` stay
+ * for the post step of the step that connected, and no state is saved, so this
+ * step's own post step does nothing. Fails if the tunnel does not go down,
+ * since later steps may rely on it.
+ */
+async function disconnectOnly(warp, clock) {
+    if (!(await warp.isInstalled())) {
+        throw new Error('The Cloudflare One client is not installed, so there is no tunnel to disconnect.');
+    }
+    await group('Disconnect', async () => {
+        await waitUntil(async () => {
+            if (isTunnelDown(await warp.status())) {
+                return true;
+            }
+            await warp.disconnect();
+            return isTunnelDown(await warp.status());
+        }, {
+            description: 'the tunnel to disconnect',
+            timeoutMs: DISCONNECT_TIMEOUT_MS,
+            intervalMs: 1000,
+            clock,
+            onRetry: (attempt) => {
+                debug(`Tunnel not confirmed down yet (attempt ${attempt}).`);
+            },
+        });
+        info('Tunnel is down.');
+    });
     setOutput('connected', 'false');
 }
 /**
@@ -34404,7 +34444,7 @@ async function waitForConnection(warp, inputs, clock) {
         if (status.connected) {
             return status;
         }
-        if (needsConnect(status)) {
+        if (isTunnelDown(status)) {
             await warp.connect();
         }
         return undefined;
@@ -34417,7 +34457,8 @@ async function waitForConnection(warp, inputs, clock) {
         },
     });
 }
-function needsConnect(status) {
+/** True for a settled disconnected state, not one still connecting. */
+function isTunnelDown(status) {
     return (status.state?.toLowerCase() === 'disconnected' ||
         (status.reason ?? '').toLowerCase().includes('registration missing'));
 }

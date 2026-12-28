@@ -27,6 +27,9 @@ const DAEMON_READY_TIMEOUT_MS = 60_000;
 /** Milliseconds to wait for a registration after falling back to `registration new`. */
 const EXPLICIT_REGISTRATION_TIMEOUT_MS = 30_000;
 
+/** Milliseconds to keep trying to take the tunnel down with `mode: disconnect`. */
+const DISCONNECT_TIMEOUT_MS = 60_000;
+
 /** `warp-cli settings` labels for the tunnel protocol and post-quantum state. */
 const TUNNEL_PROTOCOL_SETTING = 'WARP tunnel protocol';
 const POST_QUANTUM_SETTING = 'Post-quantum support for MASQUE';
@@ -45,7 +48,7 @@ export interface RunOptions {
 /**
  * Installs, configures and (by default) connects the Cloudflare One client.
  * `mode` narrows this to installing only, or to configuring and connecting a
- * client that is already installed.
+ * client that is already installed, or makes it disconnect the tunnel instead.
  */
 export async function run(options: RunOptions = {}): Promise<void> {
   assertLinux(options.platform ?? process.platform);
@@ -58,6 +61,11 @@ export async function run(options: RunOptions = {}): Promise<void> {
 
   if (inputs.mode === 'install') {
     await installOnly(warp, runner, install, inputs);
+    return;
+  }
+
+  if (inputs.mode === 'disconnect') {
+    await disconnectOnly(warp, clock);
     return;
   }
 
@@ -156,6 +164,44 @@ async function installOnly(
     core.info(`Cloudflare One client ${version} is installed.`);
   }
   core.setOutput('version', version ?? '');
+  core.setOutput('connected', 'false');
+}
+
+/**
+ * Takes the tunnel down and nothing else. The registration and `mdm.xml` stay
+ * for the post step of the step that connected, and no state is saved, so this
+ * step's own post step does nothing. Fails if the tunnel does not go down,
+ * since later steps may rely on it.
+ */
+async function disconnectOnly(warp: WarpCli, clock: WaitClock): Promise<void> {
+  if (!(await warp.isInstalled())) {
+    throw new Error(
+      'The Cloudflare One client is not installed, so there is no tunnel to disconnect.',
+    );
+  }
+
+  await core.group('Disconnect', async () => {
+    await waitUntil(
+      async () => {
+        if (isTunnelDown(await warp.status())) {
+          return true;
+        }
+        await warp.disconnect();
+        return isTunnelDown(await warp.status());
+      },
+      {
+        description: 'the tunnel to disconnect',
+        timeoutMs: DISCONNECT_TIMEOUT_MS,
+        intervalMs: 1000,
+        clock,
+        onRetry: (attempt) => {
+          core.debug(`Tunnel not confirmed down yet (attempt ${attempt}).`);
+        },
+      },
+    );
+    core.info('Tunnel is down.');
+  });
+
   core.setOutput('connected', 'false');
 }
 
@@ -347,7 +393,7 @@ async function waitForConnection(
         return status;
       }
 
-      if (needsConnect(status)) {
+      if (isTunnelDown(status)) {
         await warp.connect();
       }
 
@@ -364,7 +410,8 @@ async function waitForConnection(
   );
 }
 
-function needsConnect(status: WarpStatus): boolean {
+/** True for a settled disconnected state, not one still connecting. */
+function isTunnelDown(status: WarpStatus): boolean {
   return (
     status.state?.toLowerCase() === 'disconnected' ||
     (status.reason ?? '').toLowerCase().includes('registration missing')
