@@ -75,3 +75,16 @@ jobs:
       - name: The client agrees
         run: |
           warp-cli --accept-tos status | grep -q '^Status update: Connected$'
+
+      - name: Disconnect
+        id: disconnect
+        uses: ./
+        with:
+          mode: disconnect
+
+      - name: The tunnel is down
+        env:
+          CONNECTED: ${{ steps.disconnect.outputs.connected }}
+        run: |
+          test "$CONNECTED" = false
+          warp-cli --accept-tos status | grep -q '^Status update: Disconnected'

@@ -191,6 +191,101 @@ describe('run', () => {
     });
   });
 
+  describe('with mode disconnect', () => {
+    const disconnect = (runner: CommandRunner, clock = fakeClock()) =>
+      run({
+        platform: 'linux',
+        runner,
+        inputs: { mode: 'disconnect' },
+        install: () => Promise.reject(new Error('must not install')),
+        clock,
+      });
+
+    function connectedClient(failures = 0) {
+      const fake = createFakeRunner(HAPPY_PATH);
+      let remaining = failures;
+      let connected = true;
+
+      const runner: CommandRunner = async (command, args, options) => {
+        const result = await fake.runner(command, args, options);
+        if (args.includes('disconnect')) {
+          if (remaining > 0) {
+            remaining -= 1;
+            throw new Error('The IPC call hit a timeout');
+          }
+          connected = false;
+        }
+        return args.includes('status')
+          ? { ...result, stdout: `Status update: ${connected ? 'Connected' : 'Disconnected'}` }
+          : result;
+      };
+
+      return { ...fake, runner };
+    }
+
+    it('disconnects and confirms it, leaving registration and state alone', async () => {
+      const state = await captureSavedState();
+
+      try {
+        const fake = connectedClient();
+
+        await disconnect(fake.runner);
+
+        expect(fake.commandLines()).toEqual([
+          'warp-cli --version',
+          'warp-cli --accept-tos status',
+          'warp-cli --accept-tos disconnect',
+          'warp-cli --accept-tos status',
+        ]);
+        expect(await state.read()).toBe('');
+      } finally {
+        state.restore();
+      }
+    });
+
+    it('confirms a successful disconnect without waiting for another poll', async () => {
+      const sleep = vi.fn(() => Promise.resolve());
+
+      await disconnect(connectedClient().runner, { ...fakeClock(), sleep });
+
+      expect(sleep).not.toHaveBeenCalled();
+    });
+
+    it('retries while the daemon is busy', async () => {
+      const fake = connectedClient(2);
+
+      await disconnect(fake.runner);
+
+      expect(fake.commandLines().filter((line) => line.endsWith(' disconnect'))).toHaveLength(3);
+    });
+
+    it.each(['Status update: Disconnected', 'Status update: Unable\nReason: Registration Missing'])(
+      'succeeds without disconnecting when the client reports %j',
+      async (stdout) => {
+        const fake = createFakeRunner([...HAPPY_PATH, { match: '--accept-tos status', stdout }]);
+
+        await disconnect(fake.runner);
+
+        expect(fake.findCall(' disconnect')).toBeUndefined();
+      },
+    );
+
+    it('fails when the tunnel stays up', async () => {
+      const fake = createFakeRunner(HAPPY_PATH);
+
+      await expect(disconnect(fake.runner)).rejects.toThrow(
+        /Timed out after 60s waiting for the tunnel to disconnect/,
+      );
+    });
+
+    it('fails when the client is not installed', async () => {
+      const fake = createFakeRunner([{ match: 'warp-cli --version', exitCode: 127 }]);
+
+      await expect(disconnect(fake.runner)).rejects.toThrow(/no tunnel to disconnect/);
+      expect(fake.commandLines()).toEqual(['warp-cli --version']);
+    });
+  });
+
   it('writes the configuration before installing, so a fresh daemon reads it at startup', async () => {
     const order: string[] = [];
     const fake = createFakeRunner(HAPPY_PATH);
